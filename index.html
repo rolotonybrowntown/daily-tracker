@@ -283,6 +283,41 @@
     line-height:1.85;
     color:var(--text);
   }
+
+  .item-row{
+    display:flex; align-items:center; gap:14px;
+    padding:14px 16px;
+    border-bottom:1px solid var(--border);
+  }
+  .item-row:last-child{border-bottom:none;}
+  .item-row .emoji{ font-size:20px; width:26px; text-align:center; flex-shrink:0; }
+  .item-row .item-info{ flex:1; min-width:0; }
+  .item-row .item-label{ font-size:15px; font-weight:500; }
+  .item-row .item-meta{ font-size:12px; color:var(--sub); margin-top:2px; }
+  .item-row .del{ color:var(--sub); font-size:16px; padding:4px 6px; cursor:pointer; flex-shrink:0; }
+  .items-empty{ padding:22px 16px; color:var(--sub); font-size:14px; text-align:center; }
+
+  .settings-add{ padding:14px; }
+  .settings-add-row{ display:flex; gap:8px; margin-bottom:10px; }
+  .item-emoji-input{
+    width:52px; text-align:center; background:var(--card2); border:1px solid var(--border);
+    color:var(--text); font-size:18px; padding:10px 6px; border-radius:10px;
+  }
+  .settings-type-row{ display:flex; gap:8px; margin-bottom:10px; }
+  .type-btn{
+    flex:1; background:var(--card2); border:1px solid var(--border); color:var(--sub);
+    padding:10px; border-radius:10px; font-size:13px; font-weight:600; cursor:pointer;
+  }
+  .type-btn.active{ background:var(--accent2); color:#0f1115; border-color:var(--accent2); }
+  .settings-unit-row{ margin-bottom:10px; }
+  .item-unit-input{
+    width:100%; background:var(--card2); border:1px solid var(--border);
+    color:var(--text); font-size:14px; padding:10px 12px; border-radius:10px;
+  }
+  .settings-add .add-item-btn{
+    width:100%; background:var(--accent2); border:none; color:#0f1115;
+    font-size:14px; font-weight:700; padding:12px; border-radius:10px; cursor:pointer;
+  }
 </style>
 </head>
 <body>
@@ -318,11 +353,8 @@
       </div>
     </div>
 
-    <div class="section-title">Do It Today</div>
-    <div class="card" id="checkList"></div>
-
-    <div class="section-title">Log It</div>
-    <div class="card" id="fillList"></div>
+    <div class="section-title">Do It Everyday</div>
+    <div class="card" id="everydayList"></div>
   </div>
 
   <!-- HISTORY VIEW -->
@@ -342,12 +374,35 @@
     <div id="fillStats"></div>
   </div>
 
+  <!-- SETTINGS VIEW -->
+  <div class="view" id="view-settings">
+    <div class="section-title">Your Items</div>
+    <div class="card" id="itemsList"></div>
+
+    <div class="section-title">Add New Item</div>
+    <div class="card settings-add">
+      <div class="settings-add-row">
+        <input type="text" id="itemEmojiInput" class="item-emoji-input" placeholder="🔥" maxlength="4">
+        <input type="text" id="itemLabelInput" class="agenda-text-input" placeholder="e.g. Read 10 pages">
+      </div>
+      <div class="settings-type-row">
+        <button type="button" class="type-btn active" id="typeCheckBtn" data-type="check">☑️ Checkbox</button>
+        <button type="button" class="type-btn" id="typeInputBtn" data-type="input">🔢 Input</button>
+      </div>
+      <div class="settings-unit-row" id="unitRow" style="display:none;">
+        <input type="text" id="itemUnitInput" class="item-unit-input" placeholder="Unit (e.g. oz, g, hrs, pages)">
+      </div>
+      <button id="itemAddBtn" class="add-item-btn">Add Item</button>
+    </div>
+  </div>
+
 </main>
 
 <nav class="tabbar">
   <button class="tab-btn active" data-view="today"><span class="icon">✅</span>Today</button>
   <button class="tab-btn" data-view="history"><span class="icon">📅</span>History</button>
   <button class="tab-btn" data-view="stats"><span class="icon">📊</span>Stats</button>
+  <button class="tab-btn" data-view="settings"><span class="icon">⚙️</span>Settings</button>
 </nav>
 
 <script>
@@ -356,18 +411,16 @@
 
   var STORAGE_KEY = "dailyTrackerData_v1";
   var GOALS_STORAGE_KEY = "dailyTrackerGoals_v1";
+  var ITEMS_STORAGE_KEY = "dailyTrackerItems_v1";
 
-  var CHECK_ITEMS = [
-    { key:"weightTraining", label:"Weight Training", emoji:"🏋️" },
-    { key:"cleanRoom",      label:"Clean Room",       emoji:"🧹" },
-    { key:"music",          label:"Work on Music",    emoji:"🎵" },
-    { key:"cardio",         label:"Steps / Cardio",   emoji:"🏃" }
-  ];
-
-  var FILL_ITEMS = [
-    { key:"protein", label:"Protein", unit:"g",   emoji:"🍗" },
-    { key:"water",   label:"Water",   unit:"oz",  emoji:"💧" },
-    { key:"sleep",   label:"Sleep",   unit:"hrs", emoji:"🌙" }
+  var DEFAULT_ITEMS = [
+    { id:"weightTraining", label:"Weight Training", emoji:"🏋️", type:"check" },
+    { id:"cleanRoom",      label:"Clean Room",       emoji:"🧹", type:"check" },
+    { id:"music",          label:"Work on Music",    emoji:"🎵", type:"check" },
+    { id:"cardio",         label:"Steps / Cardio",   emoji:"🏃", type:"check" },
+    { id:"protein", label:"Protein", unit:"g",   emoji:"🍗", type:"input" },
+    { id:"water",   label:"Water",   unit:"oz",  emoji:"💧", type:"input" },
+    { id:"sleep",   label:"Sleep",   unit:"hrs", emoji:"🌙", type:"input" }
   ];
 
   var WEEKDAYS = ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
@@ -429,53 +482,69 @@
     localStorage.setItem(GOALS_STORAGE_KEY, JSON.stringify(goals));
   }
 
+  function loadItems(){
+    try{
+      var raw = localStorage.getItem(ITEMS_STORAGE_KEY);
+      if(raw) return JSON.parse(raw);
+    }catch(e){}
+    saveItems(DEFAULT_ITEMS);
+    return DEFAULT_ITEMS.slice();
+  }
+  function saveItems(items){
+    localStorage.setItem(ITEMS_STORAGE_KEY, JSON.stringify(items));
+  }
+
   var data = loadData();
   var goals = loadGoals();
+  var ITEMS = loadItems();
   var TODAY = todayKey();
 
-  // ---------- TODAY VIEW ----------
-  function renderToday(){
-    var checkListEl = document.getElementById("checkList");
-    var fillListEl = document.getElementById("fillList");
-    checkListEl.innerHTML = "";
-    fillListEl.innerHTML = "";
+  // ---------- DO IT EVERYDAY ----------
+  function renderEverydayList(){
+    var el = document.getElementById("everydayList");
+    el.innerHTML = "";
+
+    if(ITEMS.length === 0){
+      el.innerHTML = '<div class="items-empty">No items yet — add some in Settings.</div>';
+      return;
+    }
 
     var day = getDay(data, TODAY);
 
-    CHECK_ITEMS.forEach(function(item){
-      var checked = !!day.checks[item.key];
-      var row = document.createElement("div");
-      row.className = "check-row" + (checked ? " checked" : "");
-      var streak = currentStreak(item.key, TODAY);
-      row.innerHTML =
-        '<div class="box"><svg viewBox="0 0 24 24" fill="none" stroke="#0f1115" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg></div>' +
-        '<div class="emoji">' + item.emoji + '</div>' +
-        '<div class="label-wrap"><div class="label">' + item.label + '</div>' +
-        '<div class="streak">' + (streak > 0 ? "🔥 " + streak + " day" + (streak===1?"":"s") + " streak" : "no streak yet") + '</div></div>';
-      row.addEventListener("click", function(){
-        day.checks[item.key] = !day.checks[item.key];
-        saveData(data);
-        renderToday();
-      });
-      checkListEl.appendChild(row);
-    });
-
-    FILL_ITEMS.forEach(function(item){
-      var row = document.createElement("div");
-      row.className = "fill-row";
-      var val = day.fills[item.key];
-      row.innerHTML =
-        '<div class="emoji">' + item.emoji + '</div>' +
-        '<div class="label">' + item.label + '</div>' +
-        '<input type="number" inputmode="decimal" min="0" placeholder="0" value="' + (val !== undefined && val !== null ? val : "") + '">' +
-        '<div class="unit">' + item.unit + '</div>';
-      var input = row.querySelector("input");
-      input.addEventListener("input", function(){
-        var v = input.value;
-        day.fills[item.key] = v === "" ? null : parseFloat(v);
-        saveData(data);
-      });
-      fillListEl.appendChild(row);
+    ITEMS.forEach(function(item){
+      if(item.type === "input"){
+        var frow = document.createElement("div");
+        frow.className = "fill-row";
+        var val = day.fills[item.id];
+        frow.innerHTML =
+          '<div class="emoji">' + (item.emoji || "📝") + '</div>' +
+          '<div class="label">' + escapeHtml(item.label) + '</div>' +
+          '<input type="number" inputmode="decimal" min="0" placeholder="0" value="' + (val !== undefined && val !== null ? val : "") + '">' +
+          '<div class="unit">' + escapeHtml(item.unit || "") + '</div>';
+        var input = frow.querySelector("input");
+        input.addEventListener("input", function(){
+          var v = input.value;
+          day.fills[item.id] = v === "" ? null : parseFloat(v);
+          saveData(data);
+        });
+        el.appendChild(frow);
+      } else {
+        var checked = !!day.checks[item.id];
+        var crow = document.createElement("div");
+        crow.className = "check-row" + (checked ? " checked" : "");
+        var streak = currentStreak(item.id, TODAY);
+        crow.innerHTML =
+          '<div class="box"><svg viewBox="0 0 24 24" fill="none" stroke="#0f1115" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg></div>' +
+          '<div class="emoji">' + (item.emoji || "✅") + '</div>' +
+          '<div class="label-wrap"><div class="label">' + escapeHtml(item.label) + '</div>' +
+          '<div class="streak">' + (streak > 0 ? "🔥 " + streak + " day" + (streak===1?"":"s") + " streak" : "no streak yet") + '</div></div>';
+        crow.addEventListener("click", function(){
+          day.checks[item.id] = !day.checks[item.id];
+          saveData(data);
+          renderEverydayList();
+        });
+        el.appendChild(crow);
+      }
     });
   }
 
@@ -740,8 +809,11 @@
       var row = document.createElement("div");
       row.className = "hist-row";
 
-      var dotsHtml = CHECK_ITEMS.map(function(item){
-        return '<span class="' + (day.checks[item.key] ? "on" : "") + '" title="' + item.label + '"></span>';
+      var checkItems = ITEMS.filter(function(i){ return i.type === "check"; });
+      var inputItems = ITEMS.filter(function(i){ return i.type === "input"; });
+
+      var dotsHtml = checkItems.map(function(item){
+        return '<span class="' + (day.checks[item.id] ? "on" : "") + '" title="' + escapeHtml(item.label) + '"></span>';
       }).join("");
 
       var top = document.createElement("div");
@@ -753,13 +825,13 @@
       var detail = document.createElement("div");
       detail.className = "hist-detail";
 
-      var fillsSummary = FILL_ITEMS.map(function(item){
-        var v = day.fills[item.key];
-        return item.emoji + ' ' + (v !== undefined && v !== null ? v : "—") + item.unit;
+      var fillsSummary = inputItems.map(function(item){
+        var v = day.fills[item.id];
+        return (item.emoji || "📝") + ' ' + (v !== undefined && v !== null ? v : "—") + (item.unit || "");
       }).join("  ·  ");
 
-      var checksSummary = CHECK_ITEMS.map(function(item){
-        return (day.checks[item.key] ? "✅" : "▫️") + " " + item.label;
+      var checksSummary = checkItems.map(function(item){
+        return (day.checks[item.id] ? "✅" : "▫️") + " " + escapeHtml(item.label);
       }).join("<br>");
 
       detail.innerHTML =
@@ -780,13 +852,19 @@
   function renderStats(){
     var streakEl = document.getElementById("streakStats");
     streakEl.innerHTML = "";
-    CHECK_ITEMS.forEach(function(item){
-      var cur = currentStreak(item.key, TODAY);
-      var best = bestStreak(item.key);
+    var checkItems = ITEMS.filter(function(i){ return i.type === "check"; });
+    var inputItems = ITEMS.filter(function(i){ return i.type === "input"; });
+
+    if(checkItems.length === 0){
+      streakEl.innerHTML = '<div class="items-empty">No checkbox items yet.</div>';
+    }
+    checkItems.forEach(function(item){
+      var cur = currentStreak(item.id, TODAY);
+      var best = bestStreak(item.id);
       var card = document.createElement("div");
       card.className = "stat-card";
       card.innerHTML =
-        '<div class="title">' + item.emoji + ' ' + item.label + '</div>' +
+        '<div class="title">' + (item.emoji || "✅") + ' ' + escapeHtml(item.label) + '</div>' +
         '<div class="stat-nums">' +
           '<div class="stat-block"><div class="n">' + cur + '</div><div class="l">Current</div></div>' +
           '<div class="stat-block"><div class="n">' + best + '</div><div class="l">Best</div></div>' +
@@ -799,10 +877,13 @@
     var keys = [];
     for(var i=0;i<7;i++) keys.push(addDays(TODAY, -i));
 
-    FILL_ITEMS.forEach(function(item){
+    if(inputItems.length === 0){
+      fillEl.innerHTML = '<div class="items-empty">No input items yet.</div>';
+    }
+    inputItems.forEach(function(item){
       var sum = 0, count = 0;
       keys.forEach(function(k){
-        var v = data[k] && data[k].fills && data[k].fills[item.key];
+        var v = data[k] && data[k].fills && data[k].fills[item.id];
         if(v !== undefined && v !== null && !isNaN(v)){
           sum += v; count++;
         }
@@ -811,14 +892,93 @@
       var card = document.createElement("div");
       card.className = "stat-card";
       card.innerHTML =
-        '<div class="title">' + item.emoji + ' ' + item.label + '</div>' +
+        '<div class="title">' + (item.emoji || "📝") + ' ' + escapeHtml(item.label) + '</div>' +
         '<div class="stat-nums">' +
-          '<div class="stat-block"><div class="n">' + avg + '</div><div class="l">Avg / day (' + item.unit + ')</div></div>' +
+          '<div class="stat-block"><div class="n">' + avg + '</div><div class="l">Avg / day (' + escapeHtml(item.unit || "") + ')</div></div>' +
           '<div class="stat-block"><div class="n">' + count + '</div><div class="l">Days logged</div></div>' +
         '</div>';
       fillEl.appendChild(card);
     });
   }
+
+  // ---------- SETTINGS ----------
+  var newItemType = "check";
+
+  function renderSettings(){
+    var el = document.getElementById("itemsList");
+    el.innerHTML = "";
+
+    if(ITEMS.length === 0){
+      el.innerHTML = '<div class="items-empty">No items yet — add one below.</div>';
+      return;
+    }
+
+    ITEMS.forEach(function(item){
+      var row = document.createElement("div");
+      row.className = "item-row";
+      var meta = item.type === "input" ? ("Input · " + (item.unit ? escapeHtml(item.unit) : "no unit")) : "Checkbox";
+      row.innerHTML =
+        '<div class="emoji">' + (item.emoji || (item.type === "input" ? "📝" : "✅")) + '</div>' +
+        '<div class="item-info">' +
+          '<div class="item-label">' + escapeHtml(item.label) + '</div>' +
+          '<div class="item-meta">' + meta + '</div>' +
+        '</div>' +
+        '<div class="del">✕</div>';
+      row.querySelector(".del").addEventListener("click", function(){
+        ITEMS = ITEMS.filter(function(i){ return i.id !== item.id; });
+        saveItems(ITEMS);
+        renderSettings();
+        renderEverydayList();
+        renderStats();
+      });
+      el.appendChild(row);
+    });
+  }
+
+  function addItem(){
+    var labelInput = document.getElementById("itemLabelInput");
+    var emojiInput = document.getElementById("itemEmojiInput");
+    var unitInput = document.getElementById("itemUnitInput");
+    var label = labelInput.value.trim();
+    if(!label) return;
+
+    var newItem = {
+      id: "i" + Date.now() + Math.random().toString(36).slice(2, 7),
+      label: label,
+      emoji: emojiInput.value.trim(),
+      type: newItemType
+    };
+    if(newItemType === "input"){
+      newItem.unit = unitInput.value.trim();
+    }
+    ITEMS.push(newItem);
+    saveItems(ITEMS);
+
+    labelInput.value = "";
+    emojiInput.value = "";
+    unitInput.value = "";
+    renderSettings();
+    renderEverydayList();
+    renderStats();
+    labelInput.focus();
+  }
+
+  document.getElementById("typeCheckBtn").addEventListener("click", function(){
+    newItemType = "check";
+    document.getElementById("typeCheckBtn").classList.add("active");
+    document.getElementById("typeInputBtn").classList.remove("active");
+    document.getElementById("unitRow").style.display = "none";
+  });
+  document.getElementById("typeInputBtn").addEventListener("click", function(){
+    newItemType = "input";
+    document.getElementById("typeInputBtn").classList.add("active");
+    document.getElementById("typeCheckBtn").classList.remove("active");
+    document.getElementById("unitRow").style.display = "block";
+  });
+  document.getElementById("itemAddBtn").addEventListener("click", addItem);
+  document.getElementById("itemLabelInput").addEventListener("keydown", function(e){
+    if(e.key === "Enter") addItem();
+  });
 
   // ---------- NAV ----------
   var tabButtons = document.querySelectorAll(".tab-btn");
@@ -830,6 +990,7 @@
       document.getElementById("view-" + btn.dataset.view).classList.add("active");
       if(btn.dataset.view === "history") renderHistory();
       if(btn.dataset.view === "stats") renderStats();
+      if(btn.dataset.view === "settings") renderSettings();
     });
   });
 
@@ -837,7 +998,7 @@
     if(confirm("Delete all tracker data? This can't be undone.")){
       localStorage.removeItem(STORAGE_KEY);
       data = {};
-      renderToday();
+      renderEverydayList();
       renderAgenda();
       renderNotebook();
       renderHistory();
@@ -857,7 +1018,7 @@
 
   // ---------- INIT ----------
   document.getElementById("headerDate").textContent = prettyDate(TODAY, true);
-  renderToday();
+  renderEverydayList();
   renderAgenda();
   renderGoals();
   renderNotebook();
