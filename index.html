@@ -20,16 +20,18 @@
     --accent2:#5c8fe1;
     --danger:#e15c5c;
     --border:#2a2e37;
+    color-scheme: dark;
   }
   *{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
-  html,body{height:100%;}
+  html{ -webkit-text-size-adjust:100%; }
   body{
     margin:0;
+    min-height:100%;
     background:var(--bg);
     color:var(--text);
     font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
-    padding-bottom:88px;
-    overscroll-behavior-y:none;
+    padding-bottom:calc(100px + env(safe-area-inset-bottom));
+    overscroll-behavior-y:contain;
   }
   header{
     padding:24px 20px 12px;
@@ -213,6 +215,41 @@
     flex-shrink:0;
   }
   .agenda-empty{ padding:22px 16px; color:var(--sub); font-size:14px; text-align:center; }
+
+  .goal-item{
+    display:flex; align-items:center; gap:12px;
+    padding:14px 16px;
+    border-bottom:1px solid var(--border);
+  }
+  .goal-item:last-child{border-bottom:none;}
+  .goal-item .check{
+    width:22px; height:22px; border-radius:50%;
+    border:2px solid var(--sub);
+    display:flex; align-items:center; justify-content:center;
+    flex-shrink:0; cursor:pointer;
+    transition:background .15s, border-color .15s;
+  }
+  .goal-item.done .check{ background:var(--accent); border-color:var(--accent); }
+  .goal-item .check svg{ display:none; width:13px; height:13px; }
+  .goal-item.done .check svg{ display:block; }
+  .goal-item .content{ flex:1; cursor:pointer; min-width:0; }
+  .goal-item .g-text{ font-size:15px; word-break:break-word; }
+  .goal-item.done .g-text{ text-decoration:line-through; color:var(--sub); }
+  .goal-item .g-deadline{ font-size:12px; margin-top:3px; font-weight:600; }
+  .goal-item .g-deadline.overdue{ color:var(--danger); }
+  .goal-item .g-deadline.soon{ color:var(--accent2); }
+  .goal-item .g-deadline.normal{ color:var(--sub); font-weight:500; }
+  .goal-item .del{
+    color:var(--sub); font-size:16px; padding:4px 6px;
+    cursor:pointer; flex-shrink:0;
+  }
+  .goal-add{ padding:12px; }
+  .goal-add-row{ display:flex; gap:8px; }
+  .goal-date-input{
+    width:132px; background:var(--card2); border:1px solid var(--border);
+    color:var(--text); font-size:13px; padding:10px; border-radius:10px;
+  }
+  .goals-empty{ padding:22px 16px; color:var(--sub); font-size:14px; text-align:center; }
 </style>
 </head>
 <body>
@@ -226,6 +263,16 @@
 
   <!-- TODAY VIEW -->
   <div class="view active" id="view-today">
+    <div class="section-title">Goals &amp; Deadlines</div>
+    <div class="card" id="goalsList"></div>
+    <div class="card goal-add">
+      <div class="goal-add-row">
+        <input type="text" id="goalTextInput" class="agenda-text-input" placeholder="e.g. Finish song with Steve">
+        <input type="date" id="goalDateInput" class="goal-date-input">
+        <button id="goalAddBtn" class="agenda-add-btn">+</button>
+      </div>
+    </div>
+
     <div class="section-title">Today's Agenda</div>
     <div class="card" id="agendaList"></div>
     <div class="card agenda-add">
@@ -273,6 +320,7 @@
   "use strict";
 
   var STORAGE_KEY = "dailyTrackerData_v1";
+  var GOALS_STORAGE_KEY = "dailyTrackerGoals_v1";
 
   var CHECK_ITEMS = [
     { key:"weightTraining", label:"Weight Training", emoji:"🏋️" },
@@ -336,7 +384,18 @@
     return div.innerHTML;
   }
 
+  function loadGoals(){
+    try{
+      var raw = localStorage.getItem(GOALS_STORAGE_KEY);
+      return raw ? JSON.parse(raw) : [];
+    }catch(e){ return []; }
+  }
+  function saveGoals(goals){
+    localStorage.setItem(GOALS_STORAGE_KEY, JSON.stringify(goals));
+  }
+
   var data = loadData();
+  var goals = loadGoals();
   var TODAY = todayKey();
 
   // ---------- TODAY VIEW ----------
@@ -383,6 +442,103 @@
       });
       fillListEl.appendChild(row);
     });
+  }
+
+  // ---------- GOALS & DEADLINES ----------
+  function formatDeadline(deadlineStr){
+    var deadlineDate = keyToDate(deadlineStr);
+    var todayDate = keyToDate(TODAY);
+    var diffDays = Math.round((deadlineDate - todayDate) / 86400000);
+    var dateLabel = MONTHS[deadlineDate.getMonth()] + " " + deadlineDate.getDate();
+    var rel, cls;
+    if(diffDays < 0){
+      rel = Math.abs(diffDays) + " day" + (Math.abs(diffDays) === 1 ? "" : "s") + " overdue";
+      cls = "overdue";
+    } else if(diffDays === 0){
+      rel = "Due today";
+      cls = "soon";
+    } else if(diffDays === 1){
+      rel = "Due tomorrow";
+      cls = "soon";
+    } else if(diffDays <= 7){
+      rel = "in " + diffDays + " days";
+      cls = "soon";
+    } else {
+      rel = "in " + diffDays + " days";
+      cls = "normal";
+    }
+    return { label: dateLabel + " · " + rel, cls: cls };
+  }
+
+  function renderGoals(){
+    var el = document.getElementById("goalsList");
+    el.innerHTML = "";
+
+    if(goals.length === 0){
+      el.innerHTML = '<div class="goals-empty">No goals yet — add one with a deadline below.</div>';
+      return;
+    }
+
+    var sorted = goals.slice().sort(function(a, b){
+      if(a.done !== b.done) return a.done ? 1 : -1;
+      if(a.deadline && b.deadline) return a.deadline < b.deadline ? -1 : (a.deadline > b.deadline ? 1 : 0);
+      if(a.deadline) return -1;
+      if(b.deadline) return 1;
+      return 0;
+    });
+
+    sorted.forEach(function(goal){
+      var row = document.createElement("div");
+      row.className = "goal-item" + (goal.done ? " done" : "");
+      var deadlineHtml = "";
+      if(goal.deadline){
+        var d = formatDeadline(goal.deadline);
+        var cls = goal.done ? "normal" : d.cls;
+        deadlineHtml = '<div class="g-deadline ' + cls + '">' + escapeHtml(d.label) + '</div>';
+      }
+      row.innerHTML =
+        '<div class="check"><svg viewBox="0 0 24 24" fill="none" stroke="#0f1115" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg></div>' +
+        '<div class="content">' +
+          '<div class="g-text">' + escapeHtml(goal.text) + '</div>' +
+          deadlineHtml +
+        '</div>' +
+        '<div class="del">✕</div>';
+      row.querySelector(".check").addEventListener("click", function(){
+        goal.done = !goal.done;
+        saveGoals(goals);
+        renderGoals();
+      });
+      row.querySelector(".content").addEventListener("click", function(){
+        goal.done = !goal.done;
+        saveGoals(goals);
+        renderGoals();
+      });
+      row.querySelector(".del").addEventListener("click", function(e){
+        e.stopPropagation();
+        goals = goals.filter(function(g){ return g.id !== goal.id; });
+        saveGoals(goals);
+        renderGoals();
+      });
+      el.appendChild(row);
+    });
+  }
+
+  function addGoal(){
+    var textInput = document.getElementById("goalTextInput");
+    var dateInput = document.getElementById("goalDateInput");
+    var text = textInput.value.trim();
+    if(!text) return;
+    goals.push({
+      id: "g" + Date.now() + Math.random().toString(36).slice(2, 7),
+      text: text,
+      deadline: dateInput.value || null,
+      done: false
+    });
+    saveGoals(goals);
+    textInput.value = "";
+    dateInput.value = "";
+    renderGoals();
+    textInput.focus();
   }
 
   // ---------- AGENDA ----------
@@ -608,10 +764,16 @@
     if(e.key === "Enter") addAgendaItem();
   });
 
+  document.getElementById("goalAddBtn").addEventListener("click", addGoal);
+  document.getElementById("goalTextInput").addEventListener("keydown", function(e){
+    if(e.key === "Enter") addGoal();
+  });
+
   // ---------- INIT ----------
   document.getElementById("headerDate").textContent = prettyDate(TODAY, true);
   renderToday();
   renderAgenda();
+  renderGoals();
 })();
 </script>
 
