@@ -10,7 +10,7 @@
 <meta name="theme-color" content="#0f1115">
 <title>Daily Tracker</title>
 <style>
-  :root{
+  :root, [data-theme="dark"]{
     --bg:#0f1115;
     --card:#181b21;
     --card2:#20242c;
@@ -20,6 +20,60 @@
     --accent2:#5c8fe1;
     --danger:#e15c5c;
     --border:#2a2e37;
+    --tabbar-bg:rgba(24,27,33,0.92);
+    --on-accent:#0f1115;
+    /* paper surfaces (notebook + do it everyday) */
+    --paper:#181b21;
+    --paper-text:#f2f3f5;
+    --paper-sub:#8b93a1;
+    --paper-border:#2a2e37;
+    --paper-input-bg:#20242c;
+    --rule:rgba(255,255,255,0.055);
+    --margin-rule:rgba(225,92,92,0.35);
+    color-scheme: dark;
+  }
+
+  [data-theme="light"]{
+    --bg:#f4f5f8;
+    --card:#ffffff;
+    --card2:#eceff4;
+    --text:#15171c;
+    --sub:#6b7280;
+    --accent:#18a06a;
+    --accent2:#2f6fd0;
+    --danger:#d14343;
+    --border:#dde1e8;
+    --tabbar-bg:rgba(255,255,255,0.93);
+    --on-accent:#ffffff;
+    --paper:#ffffff;
+    --paper-text:#15171c;
+    --paper-sub:#6b7280;
+    --paper-border:#dde1e8;
+    --paper-input-bg:#eceff4;
+    --rule:rgba(0,0,0,0.06);
+    --margin-rule:rgba(209,67,67,0.35);
+    color-scheme: light;
+  }
+
+  [data-theme="desk"]{
+    --bg:#3a2a1d;
+    --card:#5b4433;
+    --card2:#6d543f;
+    --text:#f6ece0;
+    --sub:#cbb49c;
+    --accent:#5ce1a3;
+    --accent2:#5c8fe1;
+    --danger:#e8836f;
+    --border:#75593f;
+    --tabbar-bg:rgba(58,42,29,0.94);
+    --on-accent:#241a12;
+    --paper:#f3ece0;
+    --paper-text:#1d1712;
+    --paper-sub:#6d6153;
+    --paper-border:#ddd2c0;
+    --paper-input-bg:#e7dccb;
+    --rule:rgba(0,0,0,0.08);
+    --margin-rule:rgba(190,80,70,0.45);
     color-scheme: dark;
   }
   *{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
@@ -108,7 +162,7 @@
   nav.tabbar{
     position:fixed; bottom:0; left:0; right:0;
     display:flex;
-    background:rgba(24,27,33,0.92);
+    background:var(--tabbar-bg);
     backdrop-filter:blur(12px);
     border-top:1px solid var(--border);
     padding:8px 8px calc(8px + env(safe-area-inset-bottom));
@@ -215,7 +269,7 @@
     color:var(--text); font-size:14px; padding:10px 12px; border-radius:10px;
   }
   .agenda-add-btn{
-    width:40px; background:var(--accent2); border:none; color:#0f1115;
+    width:40px; background:var(--accent2); border:none; color:var(--on-accent);
     font-size:20px; font-weight:700; border-radius:10px; cursor:pointer;
     flex-shrink:0;
   }
@@ -263,18 +317,18 @@
         to bottom,
         transparent 0px,
         transparent 26px,
-        rgba(255,255,255,0.055) 27px,
-        rgba(255,255,255,0.055) 27px
+        var(--rule) 27px,
+        var(--rule) 27px
       ),
-      var(--card);
-    border:1px solid var(--border);
+      var(--paper);
+    border:1px solid var(--paper-border);
     border-radius:16px;
     padding:18px 18px 18px 30px;
   }
   .notebook-card::before{
     content:"";
     position:absolute; left:22px; top:0; bottom:0; width:1px;
-    background:rgba(225,92,92,0.35);
+    background:var(--margin-rule);
   }
   .notebook-card .nb-greeting{
     font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
@@ -286,8 +340,38 @@
     font-style:italic;
     font-size:14.5px;
     line-height:1.85;
-    color:var(--text);
+    color:var(--paper-text);
   }
+
+  /* paper surface: notebook + Do It Everyday */
+  .paper-card{
+    background:var(--paper);
+    border-color:var(--paper-border);
+    color:var(--paper-text);
+  }
+  .paper-card .check-row,
+  .paper-card .fill-row{ border-bottom-color:var(--paper-border); }
+  .paper-card .check-row:last-child,
+  .paper-card .fill-row:last-child{ border-bottom:none; }
+  .paper-card .label,
+  .paper-card .item-label{ color:var(--paper-text); }
+  .paper-card .streak,
+  .paper-card .unit,
+  .paper-card .items-empty{ color:var(--paper-sub); }
+  .paper-card .box{ border-color:var(--paper-sub); }
+  .paper-card .fill-row input{
+    background:var(--paper-input-bg);
+    border-color:var(--paper-border);
+    color:var(--paper-text);
+  }
+
+  .theme-row{ display:flex; gap:8px; padding:12px; }
+  .theme-btn{
+    flex:1; background:var(--card2); border:1px solid var(--border); color:var(--sub);
+    padding:12px 8px; border-radius:10px; font-size:13px; font-weight:600;
+    cursor:pointer; font-family:inherit;
+  }
+  .theme-btn.active{ background:var(--accent2); color:var(--on-accent); border-color:var(--accent2); }
 
   .item-row{
     display:flex; align-items:center; gap:14px;
@@ -313,14 +397,14 @@
     flex:1; background:var(--card2); border:1px solid var(--border); color:var(--sub);
     padding:10px; border-radius:10px; font-size:13px; font-weight:600; cursor:pointer;
   }
-  .type-btn.active{ background:var(--accent2); color:#0f1115; border-color:var(--accent2); }
+  .type-btn.active{ background:var(--accent2); color:var(--on-accent); border-color:var(--accent2); }
   .settings-unit-row{ margin-bottom:10px; }
   .item-unit-input{
     width:100%; background:var(--card2); border:1px solid var(--border);
     color:var(--text); font-size:14px; padding:10px 12px; border-radius:10px;
   }
   .settings-add .add-item-btn{
-    width:100%; background:var(--accent2); border:none; color:#0f1115;
+    width:100%; background:var(--accent2); border:none; color:var(--on-accent);
     font-size:14px; font-weight:700; padding:12px; border-radius:10px; cursor:pointer;
   }
 </style>
@@ -359,7 +443,7 @@
     </div>
 
     <div class="section-title">Do It Everyday</div>
-    <div class="card" id="everydayList"></div>
+    <div class="card paper-card" id="everydayList"></div>
   </div>
 
   <!-- HISTORY VIEW -->
@@ -381,6 +465,15 @@
 
   <!-- SETTINGS VIEW -->
   <div class="view" id="view-settings">
+    <div class="section-title">Theme</div>
+    <div class="card">
+      <div class="theme-row">
+        <button type="button" class="theme-btn" data-theme-name="dark">🌙 Default</button>
+        <button type="button" class="theme-btn" data-theme-name="light">☀️ Light</button>
+        <button type="button" class="theme-btn" data-theme-name="desk">📔 Desk</button>
+      </div>
+    </div>
+
     <div class="section-title">Your Items</div>
     <div class="card" id="itemsList"></div>
 
@@ -417,6 +510,9 @@
   var STORAGE_KEY = "dailyTrackerData_v1";
   var GOALS_STORAGE_KEY = "dailyTrackerGoals_v1";
   var ITEMS_STORAGE_KEY = "dailyTrackerItems_v1";
+  var THEME_STORAGE_KEY = "dailyTrackerTheme_v1";
+
+  var THEME_COLORS = { dark:"#0f1115", light:"#f4f5f8", desk:"#3a2a1d" };
 
   var DEFAULT_ITEMS = [
     { id:"weightTraining", label:"Weight Training", emoji:"🏋️", type:"check" },
@@ -907,6 +1003,29 @@
     });
   }
 
+  // ---------- THEME ----------
+  function loadTheme(){
+    try{
+      return localStorage.getItem(THEME_STORAGE_KEY) || "dark";
+    }catch(e){ return "dark"; }
+  }
+  function applyTheme(name){
+    if(!THEME_COLORS[name]) name = "dark";
+    document.documentElement.setAttribute("data-theme", name);
+    var meta = document.querySelector('meta[name="theme-color"]');
+    if(meta) meta.setAttribute("content", THEME_COLORS[name]);
+    try{ localStorage.setItem(THEME_STORAGE_KEY, name); }catch(e){}
+    document.querySelectorAll(".theme-btn").forEach(function(b){
+      b.classList.toggle("active", b.dataset.themeName === name);
+    });
+  }
+
+  document.querySelectorAll(".theme-btn").forEach(function(btn){
+    btn.addEventListener("click", function(){
+      applyTheme(btn.dataset.themeName);
+    });
+  });
+
   // ---------- SETTINGS ----------
   var newItemType = "check";
 
@@ -1023,6 +1142,7 @@
   });
 
   // ---------- INIT ----------
+  applyTheme(loadTheme());
   document.getElementById("headerDate").textContent = prettyDate(TODAY, true);
   renderEverydayList();
   renderAgenda();
