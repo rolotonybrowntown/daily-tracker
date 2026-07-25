@@ -169,6 +169,50 @@
     text-align:center;
   }
   .btn.danger{ color:var(--danger); }
+
+  .agenda-item{
+    display:flex; align-items:center; gap:12px;
+    padding:14px 16px;
+    border-bottom:1px solid var(--border);
+  }
+  .agenda-item:last-child{border-bottom:none;}
+  .agenda-item .check{
+    width:22px; height:22px; border-radius:50%;
+    border:2px solid var(--sub);
+    display:flex; align-items:center; justify-content:center;
+    flex-shrink:0; cursor:pointer;
+    transition:background .15s, border-color .15s;
+  }
+  .agenda-item.done .check{ background:var(--accent2); border-color:var(--accent2); }
+  .agenda-item .check svg{ display:none; width:13px; height:13px; }
+  .agenda-item.done .check svg{ display:block; }
+  .agenda-item .content{ flex:1; cursor:pointer; min-width:0; }
+  .agenda-item .time{
+    font-size:11px; color:var(--accent2); font-weight:700;
+    text-transform:uppercase; letter-spacing:.03em; margin-bottom:2px;
+  }
+  .agenda-item .text{ font-size:15px; word-break:break-word; }
+  .agenda-item.done .text{ text-decoration:line-through; color:var(--sub); }
+  .agenda-item .del{
+    color:var(--sub); font-size:16px; padding:4px 6px;
+    cursor:pointer; flex-shrink:0;
+  }
+  .agenda-add{ padding:12px; }
+  .agenda-add-row{ display:flex; gap:8px; }
+  .agenda-time-input{
+    width:88px; background:var(--card2); border:1px solid var(--border);
+    color:var(--text); font-size:13px; padding:10px; border-radius:10px;
+  }
+  .agenda-text-input{
+    flex:1; min-width:0; background:var(--card2); border:1px solid var(--border);
+    color:var(--text); font-size:14px; padding:10px 12px; border-radius:10px;
+  }
+  .agenda-add-btn{
+    width:40px; background:var(--accent2); border:none; color:#0f1115;
+    font-size:20px; font-weight:700; border-radius:10px; cursor:pointer;
+    flex-shrink:0;
+  }
+  .agenda-empty{ padding:22px 16px; color:var(--sub); font-size:14px; text-align:center; }
 </style>
 </head>
 <body>
@@ -182,6 +226,16 @@
 
   <!-- TODAY VIEW -->
   <div class="view active" id="view-today">
+    <div class="section-title">Today's Agenda</div>
+    <div class="card" id="agendaList"></div>
+    <div class="card agenda-add">
+      <div class="agenda-add-row">
+        <input type="text" id="agendaTimeInput" class="agenda-time-input" placeholder="Time">
+        <input type="text" id="agendaTextInput" class="agenda-text-input" placeholder="Note, deadline, or to-do...">
+        <button id="agendaAddBtn" class="agenda-add-btn">+</button>
+      </div>
+    </div>
+
     <div class="section-title">Do It Today</div>
     <div class="card" id="checkList"></div>
 
@@ -268,11 +322,18 @@
   }
   function getDay(data, key){
     if(!data[key]){
-      data[key] = { checks:{}, fills:{} };
+      data[key] = { checks:{}, fills:{}, agenda:[] };
     }
     if(!data[key].checks) data[key].checks = {};
     if(!data[key].fills) data[key].fills = {};
+    if(!data[key].agenda) data[key].agenda = [];
     return data[key];
+  }
+
+  function escapeHtml(s){
+    var div = document.createElement("div");
+    div.textContent = s;
+    return div.innerHTML;
   }
 
   var data = loadData();
@@ -322,6 +383,71 @@
       });
       fillListEl.appendChild(row);
     });
+  }
+
+  // ---------- AGENDA ----------
+  function renderAgenda(){
+    var el = document.getElementById("agendaList");
+    el.innerHTML = "";
+    var day = getDay(data, TODAY);
+
+    if(day.agenda.length === 0){
+      el.innerHTML = '<div class="agenda-empty">Nothing on the agenda yet — add a note, deadline, or to-do below.</div>';
+      return;
+    }
+
+    var items = day.agenda.slice().sort(function(a, b){
+      if(a.done !== b.done) return a.done ? 1 : -1;
+      return 0;
+    });
+
+    items.forEach(function(item){
+      var row = document.createElement("div");
+      row.className = "agenda-item" + (item.done ? " done" : "");
+      row.innerHTML =
+        '<div class="check"><svg viewBox="0 0 24 24" fill="none" stroke="#0f1115" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg></div>' +
+        '<div class="content">' +
+          (item.time ? '<div class="time">' + escapeHtml(item.time) + '</div>' : '') +
+          '<div class="text">' + escapeHtml(item.text) + '</div>' +
+        '</div>' +
+        '<div class="del">✕</div>';
+      row.querySelector(".check").addEventListener("click", function(){
+        item.done = !item.done;
+        saveData(data);
+        renderAgenda();
+      });
+      row.querySelector(".content").addEventListener("click", function(){
+        item.done = !item.done;
+        saveData(data);
+        renderAgenda();
+      });
+      row.querySelector(".del").addEventListener("click", function(e){
+        e.stopPropagation();
+        day.agenda = day.agenda.filter(function(a){ return a.id !== item.id; });
+        saveData(data);
+        renderAgenda();
+      });
+      el.appendChild(row);
+    });
+  }
+
+  function addAgendaItem(){
+    var textInput = document.getElementById("agendaTextInput");
+    var timeInput = document.getElementById("agendaTimeInput");
+    var text = textInput.value.trim();
+    if(!text) return;
+    var day = getDay(data, TODAY);
+    day.agenda.push({
+      id: "a" + Date.now() + Math.random().toString(36).slice(2, 7),
+      time: timeInput.value.trim(),
+      text: text,
+      done: false
+    });
+    saveData(data);
+    textInput.value = "";
+    timeInput.value = "";
+    renderAgenda();
+    textInput.focus();
   }
 
   // ---------- STREAK CALC ----------
@@ -471,14 +597,21 @@
       localStorage.removeItem(STORAGE_KEY);
       data = {};
       renderToday();
+      renderAgenda();
       renderHistory();
       renderStats();
     }
   });
 
+  document.getElementById("agendaAddBtn").addEventListener("click", addAgendaItem);
+  document.getElementById("agendaTextInput").addEventListener("keydown", function(e){
+    if(e.key === "Enter") addAgendaItem();
+  });
+
   // ---------- INIT ----------
   document.getElementById("headerDate").textContent = prettyDate(TODAY, true);
   renderToday();
+  renderAgenda();
 })();
 </script>
 
