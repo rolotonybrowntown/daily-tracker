@@ -250,6 +250,39 @@
     color:var(--text); font-size:13px; padding:10px; border-radius:10px;
   }
   .goals-empty{ padding:22px 16px; color:var(--sub); font-size:14px; text-align:center; }
+
+  .notebook-card{
+    position:relative;
+    background:
+      repeating-linear-gradient(
+        to bottom,
+        transparent 0px,
+        transparent 26px,
+        rgba(255,255,255,0.055) 27px,
+        rgba(255,255,255,0.055) 27px
+      ),
+      var(--card);
+    border:1px solid var(--border);
+    border-radius:16px;
+    padding:18px 18px 18px 30px;
+  }
+  .notebook-card::before{
+    content:"";
+    position:absolute; left:22px; top:0; bottom:0; width:1px;
+    background:rgba(225,92,92,0.35);
+  }
+  .notebook-card .nb-greeting{
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    font-weight:700; font-size:15px; color:var(--accent2);
+    margin-bottom:6px;
+  }
+  .notebook-card .nb-line{
+    font-family:Georgia,"Times New Roman",serif;
+    font-style:italic;
+    font-size:14.5px;
+    line-height:1.85;
+    color:var(--text);
+  }
 </style>
 </head>
 <body>
@@ -263,15 +296,7 @@
 
   <!-- TODAY VIEW -->
   <div class="view active" id="view-today">
-    <div class="section-title">Goals &amp; Deadlines</div>
-    <div class="card" id="goalsList"></div>
-    <div class="card goal-add">
-      <div class="goal-add-row">
-        <input type="text" id="goalTextInput" class="agenda-text-input" placeholder="e.g. Finish song with Steve">
-        <input type="date" id="goalDateInput" class="goal-date-input">
-        <button id="goalAddBtn" class="agenda-add-btn">+</button>
-      </div>
-    </div>
+    <div class="card notebook-card" id="notebookCard"></div>
 
     <div class="section-title">Today's Agenda</div>
     <div class="card" id="agendaList"></div>
@@ -280,6 +305,16 @@
         <input type="text" id="agendaTimeInput" class="agenda-time-input" placeholder="Time">
         <input type="text" id="agendaTextInput" class="agenda-text-input" placeholder="Note, deadline, or to-do...">
         <button id="agendaAddBtn" class="agenda-add-btn">+</button>
+      </div>
+    </div>
+
+    <div class="section-title">Goals &amp; Deadlines</div>
+    <div class="card" id="goalsList"></div>
+    <div class="card goal-add">
+      <div class="goal-add-row">
+        <input type="text" id="goalTextInput" class="agenda-text-input" placeholder="e.g. Finish song with Steve">
+        <input type="date" id="goalDateInput" class="goal-date-input">
+        <button id="goalAddBtn" class="agenda-add-btn">+</button>
       </div>
     </div>
 
@@ -444,6 +479,48 @@
     });
   }
 
+  // ---------- NOTEBOOK / BRIEFING ----------
+  function timeGreeting(){
+    var h = new Date().getHours();
+    if(h < 5) return "Still up, Tony";
+    if(h < 12) return "Good morning, Tony";
+    if(h < 18) return "Good afternoon, Tony";
+    return "Good evening, Tony";
+  }
+
+  function renderNotebook(){
+    var el = document.getElementById("notebookCard");
+    var day = getDay(data, TODAY);
+    var lines = [];
+
+    var openAgenda = day.agenda.filter(function(a){ return !a.done; }).length;
+    if(day.agenda.length === 0){
+      lines.push("Nothing on today's agenda yet.");
+    } else if(openAgenda === 0){
+      lines.push("Today's agenda is all wrapped up. Nice work.");
+    } else {
+      lines.push("You've got " + openAgenda + " thing" + (openAgenda === 1 ? "" : "s") + " on today's agenda.");
+    }
+
+    var openGoals = goals.filter(function(g){ return !g.done && g.deadline; }).sort(function(a, b){
+      return a.deadline < b.deadline ? -1 : (a.deadline > b.deadline ? 1 : 0);
+    });
+    if(openGoals.length === 0){
+      lines.push("No deadlines on the horizon.");
+    } else {
+      openGoals.slice(0, 3).forEach(function(g){
+        var d = formatDeadline(g.deadline);
+        var icon = d.cls === "overdue" ? "⚠️" : "⏰";
+        var relPart = d.label.split(" · ")[1];
+        lines.push(icon + " " + escapeHtml(g.text) + " — " + relPart + ".");
+      });
+    }
+
+    var html = '<div class="nb-greeting">' + timeGreeting() + '.</div>';
+    html += lines.map(function(l){ return '<div class="nb-line">' + l + '</div>'; }).join("");
+    el.innerHTML = html;
+  }
+
   // ---------- GOALS & DEADLINES ----------
   function formatDeadline(deadlineStr){
     var deadlineDate = keyToDate(deadlineStr);
@@ -507,17 +584,20 @@
         goal.done = !goal.done;
         saveGoals(goals);
         renderGoals();
+        renderNotebook();
       });
       row.querySelector(".content").addEventListener("click", function(){
         goal.done = !goal.done;
         saveGoals(goals);
         renderGoals();
+        renderNotebook();
       });
       row.querySelector(".del").addEventListener("click", function(e){
         e.stopPropagation();
         goals = goals.filter(function(g){ return g.id !== goal.id; });
         saveGoals(goals);
         renderGoals();
+        renderNotebook();
       });
       el.appendChild(row);
     });
@@ -538,6 +618,7 @@
     textInput.value = "";
     dateInput.value = "";
     renderGoals();
+    renderNotebook();
     textInput.focus();
   }
 
@@ -571,17 +652,20 @@
         item.done = !item.done;
         saveData(data);
         renderAgenda();
+        renderNotebook();
       });
       row.querySelector(".content").addEventListener("click", function(){
         item.done = !item.done;
         saveData(data);
         renderAgenda();
+        renderNotebook();
       });
       row.querySelector(".del").addEventListener("click", function(e){
         e.stopPropagation();
         day.agenda = day.agenda.filter(function(a){ return a.id !== item.id; });
         saveData(data);
         renderAgenda();
+        renderNotebook();
       });
       el.appendChild(row);
     });
@@ -603,6 +687,7 @@
     textInput.value = "";
     timeInput.value = "";
     renderAgenda();
+    renderNotebook();
     textInput.focus();
   }
 
@@ -754,6 +839,7 @@
       data = {};
       renderToday();
       renderAgenda();
+      renderNotebook();
       renderHistory();
       renderStats();
     }
@@ -774,6 +860,7 @@
   renderToday();
   renderAgenda();
   renderGoals();
+  renderNotebook();
 })();
 </script>
 
