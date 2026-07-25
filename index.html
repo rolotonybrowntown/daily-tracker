@@ -1,0 +1,486 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Tracker">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#0f1115">
+<title>Daily Tracker</title>
+<style>
+  :root{
+    --bg:#0f1115;
+    --card:#181b21;
+    --card2:#20242c;
+    --text:#f2f3f5;
+    --sub:#8b93a1;
+    --accent:#5ce1a3;
+    --accent2:#5c8fe1;
+    --danger:#e15c5c;
+    --border:#2a2e37;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
+  html,body{height:100%;}
+  body{
+    margin:0;
+    background:var(--bg);
+    color:var(--text);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    padding-bottom:88px;
+    overscroll-behavior-y:none;
+  }
+  header{
+    padding:24px 20px 12px;
+    position:sticky; top:0; z-index:5;
+    background:linear-gradient(180deg, var(--bg) 70%, transparent);
+  }
+  header h1{
+    font-size:22px; margin:0 0 2px;
+  }
+  header .date{
+    color:var(--sub); font-size:14px;
+  }
+  main{ padding:8px 16px 24px; max-width:520px; margin:0 auto; }
+  .section-title{
+    font-size:13px; text-transform:uppercase; letter-spacing:.06em;
+    color:var(--sub); margin:22px 4px 10px;
+  }
+  .card{
+    background:var(--card);
+    border:1px solid var(--border);
+    border-radius:16px;
+    overflow:hidden;
+  }
+  .check-row{
+    display:flex; align-items:center; gap:14px;
+    padding:16px 16px;
+    border-bottom:1px solid var(--border);
+    cursor:pointer;
+    user-select:none;
+  }
+  .check-row:last-child{border-bottom:none;}
+  .check-row .box{
+    width:26px; height:26px; border-radius:8px;
+    border:2px solid var(--sub);
+    display:flex; align-items:center; justify-content:center;
+    flex-shrink:0;
+    transition:background .15s, border-color .15s;
+  }
+  .check-row.checked .box{
+    background:var(--accent);
+    border-color:var(--accent);
+  }
+  .check-row .box svg{ display:none; width:16px; height:16px; }
+  .check-row.checked .box svg{ display:block; }
+  .check-row .emoji{ font-size:20px; width:26px; text-align:center; }
+  .check-row .label-wrap{ flex:1; }
+  .check-row .label{ font-size:16px; font-weight:500; }
+  .check-row .streak{ font-size:12px; color:var(--sub); margin-top:2px; }
+  .fill-row{
+    display:flex; align-items:center; gap:14px;
+    padding:14px 16px;
+    border-bottom:1px solid var(--border);
+  }
+  .fill-row:last-child{border-bottom:none;}
+  .fill-row .emoji{ font-size:20px; width:26px; text-align:center; }
+  .fill-row .label{ flex:1; font-size:16px; font-weight:500; }
+  .fill-row input{
+    width:78px;
+    background:var(--card2);
+    border:1px solid var(--border);
+    color:var(--text);
+    font-size:16px;
+    padding:8px 10px;
+    border-radius:10px;
+    text-align:right;
+  }
+  .fill-row .unit{ color:var(--sub); font-size:13px; width:28px; }
+
+  nav.tabbar{
+    position:fixed; bottom:0; left:0; right:0;
+    display:flex;
+    background:rgba(24,27,33,0.92);
+    backdrop-filter:blur(12px);
+    border-top:1px solid var(--border);
+    padding:8px 8px calc(8px + env(safe-area-inset-bottom));
+    z-index:10;
+  }
+  nav.tabbar button{
+    flex:1;
+    background:none; border:none; color:var(--sub);
+    font-size:12px; padding:8px 0 2px;
+    display:flex; flex-direction:column; align-items:center; gap:4px;
+    font-family:inherit;
+  }
+  nav.tabbar button .icon{ font-size:20px; }
+  nav.tabbar button.active{ color:var(--accent); }
+
+  .view{ display:none; }
+  .view.active{ display:block; }
+
+  .hist-row{
+    padding:14px 16px; border-bottom:1px solid var(--border);
+  }
+  .hist-row:last-child{border-bottom:none;}
+  .hist-top{
+    display:flex; justify-content:space-between; align-items:center;
+    cursor:pointer;
+  }
+  .hist-date{ font-size:15px; font-weight:600; }
+  .hist-date .today-tag{ color:var(--accent); font-weight:500; font-size:12px; margin-left:6px; }
+  .hist-dots{ display:flex; gap:6px; }
+  .hist-dots span{
+    width:9px; height:9px; border-radius:50%;
+    background:var(--border);
+  }
+  .hist-dots span.on{ background:var(--accent); }
+  .hist-detail{ display:none; margin-top:12px; }
+  .hist-detail.open{ display:block; }
+
+  .stat-card{
+    background:var(--card);
+    border:1px solid var(--border);
+    border-radius:16px;
+    padding:16px;
+    margin-bottom:12px;
+  }
+  .stat-card .title{
+    display:flex; align-items:center; gap:10px;
+    font-size:15px; font-weight:600; margin-bottom:10px;
+  }
+  .stat-nums{ display:flex; gap:24px; }
+  .stat-nums .n{ font-size:22px; font-weight:700; }
+  .stat-nums .l{ font-size:11px; color:var(--sub); text-transform:uppercase; letter-spacing:.05em; }
+  .stat-block{ margin-bottom:4px; }
+
+  .empty{ color:var(--sub); text-align:center; padding:40px 20px; font-size:14px; }
+
+  .btn-row{ display:flex; gap:10px; margin-top:22px; }
+  .btn{
+    flex:1;
+    background:var(--card);
+    border:1px solid var(--border);
+    color:var(--sub);
+    padding:12px;
+    border-radius:12px;
+    font-size:13px;
+    text-align:center;
+  }
+  .btn.danger{ color:var(--danger); }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Daily Tracker</h1>
+  <div class="date" id="headerDate"></div>
+</header>
+
+<main>
+
+  <!-- TODAY VIEW -->
+  <div class="view active" id="view-today">
+    <div class="section-title">Do It Today</div>
+    <div class="card" id="checkList"></div>
+
+    <div class="section-title">Log It</div>
+    <div class="card" id="fillList"></div>
+  </div>
+
+  <!-- HISTORY VIEW -->
+  <div class="view" id="view-history">
+    <div class="section-title">Past Days</div>
+    <div class="card" id="historyList"></div>
+    <div class="btn-row">
+      <div class="btn danger" id="clearDataBtn">Clear All Data</div>
+    </div>
+  </div>
+
+  <!-- STATS VIEW -->
+  <div class="view" id="view-stats">
+    <div class="section-title">Streaks</div>
+    <div id="streakStats"></div>
+    <div class="section-title">7-Day Averages</div>
+    <div id="fillStats"></div>
+  </div>
+
+</main>
+
+<nav class="tabbar">
+  <button class="tab-btn active" data-view="today"><span class="icon">✅</span>Today</button>
+  <button class="tab-btn" data-view="history"><span class="icon">📅</span>History</button>
+  <button class="tab-btn" data-view="stats"><span class="icon">📊</span>Stats</button>
+</nav>
+
+<script>
+(function(){
+  "use strict";
+
+  var STORAGE_KEY = "dailyTrackerData_v1";
+
+  var CHECK_ITEMS = [
+    { key:"weightTraining", label:"Weight Training", emoji:"🏋️" },
+    { key:"cleanRoom",      label:"Clean Room",       emoji:"🧹" },
+    { key:"music",          label:"Work on Music",    emoji:"🎵" },
+    { key:"cardio",         label:"Steps / Cardio",   emoji:"🏃" }
+  ];
+
+  var FILL_ITEMS = [
+    { key:"protein", label:"Protein", unit:"g",   emoji:"🍗" },
+    { key:"water",   label:"Water",   unit:"oz",  emoji:"💧" },
+    { key:"sleep",   label:"Sleep",   unit:"hrs", emoji:"🌙" }
+  ];
+
+  var WEEKDAYS = ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
+  var MONTHS = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+
+  function todayKey(){
+    var d = new Date();
+    return d.getFullYear() + "-" + pad(d.getMonth()+1) + "-" + pad(d.getDate());
+  }
+  function pad(n){ return n < 10 ? "0"+n : ""+n; }
+  function keyToDate(key){
+    var parts = key.split("-");
+    return new Date(parseInt(parts[0],10), parseInt(parts[1],10)-1, parseInt(parts[2],10));
+  }
+  function prettyDate(key, includeYear){
+    var d = keyToDate(key);
+    var s = WEEKDAYS[d.getDay()] + ", " + MONTHS[d.getMonth()] + " " + d.getDate();
+    if(includeYear) s += ", " + d.getFullYear();
+    return s;
+  }
+  function addDays(key, n){
+    var d = keyToDate(key);
+    d.setDate(d.getDate()+n);
+    return d.getFullYear() + "-" + pad(d.getMonth()+1) + "-" + pad(d.getDate());
+  }
+
+  function loadData(){
+    try{
+      var raw = localStorage.getItem(STORAGE_KEY);
+      return raw ? JSON.parse(raw) : {};
+    }catch(e){ return {}; }
+  }
+  function saveData(data){
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+  }
+  function getDay(data, key){
+    if(!data[key]){
+      data[key] = { checks:{}, fills:{} };
+    }
+    if(!data[key].checks) data[key].checks = {};
+    if(!data[key].fills) data[key].fills = {};
+    return data[key];
+  }
+
+  var data = loadData();
+  var TODAY = todayKey();
+
+  // ---------- TODAY VIEW ----------
+  function renderToday(){
+    var checkListEl = document.getElementById("checkList");
+    var fillListEl = document.getElementById("fillList");
+    checkListEl.innerHTML = "";
+    fillListEl.innerHTML = "";
+
+    var day = getDay(data, TODAY);
+
+    CHECK_ITEMS.forEach(function(item){
+      var checked = !!day.checks[item.key];
+      var row = document.createElement("div");
+      row.className = "check-row" + (checked ? " checked" : "");
+      var streak = currentStreak(item.key, TODAY);
+      row.innerHTML =
+        '<div class="box"><svg viewBox="0 0 24 24" fill="none" stroke="#0f1115" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg></div>' +
+        '<div class="emoji">' + item.emoji + '</div>' +
+        '<div class="label-wrap"><div class="label">' + item.label + '</div>' +
+        '<div class="streak">' + (streak > 0 ? "🔥 " + streak + " day" + (streak===1?"":"s") + " streak" : "no streak yet") + '</div></div>';
+      row.addEventListener("click", function(){
+        day.checks[item.key] = !day.checks[item.key];
+        saveData(data);
+        renderToday();
+      });
+      checkListEl.appendChild(row);
+    });
+
+    FILL_ITEMS.forEach(function(item){
+      var row = document.createElement("div");
+      row.className = "fill-row";
+      var val = day.fills[item.key];
+      row.innerHTML =
+        '<div class="emoji">' + item.emoji + '</div>' +
+        '<div class="label">' + item.label + '</div>' +
+        '<input type="number" inputmode="decimal" min="0" placeholder="0" value="' + (val !== undefined && val !== null ? val : "") + '">' +
+        '<div class="unit">' + item.unit + '</div>';
+      var input = row.querySelector("input");
+      input.addEventListener("input", function(){
+        var v = input.value;
+        day.fills[item.key] = v === "" ? null : parseFloat(v);
+        saveData(data);
+      });
+      fillListEl.appendChild(row);
+    });
+  }
+
+  // ---------- STREAK CALC ----------
+  function currentStreak(checkKey, fromKey){
+    var streak = 0;
+    var k = fromKey;
+    // if today isn't checked yet, look at streak as of yesterday (don't break streak just because today isn't done yet)
+    if(!(data[k] && data[k].checks && data[k].checks[checkKey])){
+      k = addDays(k, -1);
+    }
+    while(data[k] && data[k].checks && data[k].checks[checkKey]){
+      streak++;
+      k = addDays(k, -1);
+    }
+    return streak;
+  }
+  function bestStreak(checkKey){
+    var keys = Object.keys(data).sort();
+    var best = 0, run = 0, prevKey = null;
+    keys.forEach(function(k){
+      var on = data[k] && data[k].checks && data[k].checks[checkKey];
+      if(on){
+        if(prevKey && addDays(prevKey,1) === k){
+          run++;
+        } else {
+          run = 1;
+        }
+        if(run > best) best = run;
+        prevKey = k;
+      } else {
+        prevKey = null;
+        run = 0;
+      }
+    });
+    return best;
+  }
+
+  // ---------- HISTORY VIEW ----------
+  function renderHistory(){
+    var el = document.getElementById("historyList");
+    el.innerHTML = "";
+    var keys = Object.keys(data).sort().reverse();
+    if(keys.length === 0){
+      el.innerHTML = '<div class="empty">No history yet — start checking things off today.</div>';
+      return;
+    }
+    keys.forEach(function(key){
+      var day = getDay(data, key);
+      var row = document.createElement("div");
+      row.className = "hist-row";
+
+      var dotsHtml = CHECK_ITEMS.map(function(item){
+        return '<span class="' + (day.checks[item.key] ? "on" : "") + '" title="' + item.label + '"></span>';
+      }).join("");
+
+      var top = document.createElement("div");
+      top.className = "hist-top";
+      top.innerHTML =
+        '<div class="hist-date">' + prettyDate(key) + (key === TODAY ? '<span class="today-tag">TODAY</span>' : '') + '</div>' +
+        '<div class="hist-dots">' + dotsHtml + '</div>';
+
+      var detail = document.createElement("div");
+      detail.className = "hist-detail";
+
+      var fillsSummary = FILL_ITEMS.map(function(item){
+        var v = day.fills[item.key];
+        return item.emoji + ' ' + (v !== undefined && v !== null ? v : "—") + item.unit;
+      }).join("  ·  ");
+
+      var checksSummary = CHECK_ITEMS.map(function(item){
+        return (day.checks[item.key] ? "✅" : "▫️") + " " + item.label;
+      }).join("<br>");
+
+      detail.innerHTML =
+        '<div style="font-size:14px; line-height:1.9; color:var(--text);">' + checksSummary + '</div>' +
+        '<div style="margin-top:10px; font-size:13px; color:var(--sub);">' + fillsSummary + '</div>';
+
+      top.addEventListener("click", function(){
+        detail.classList.toggle("open");
+      });
+
+      row.appendChild(top);
+      row.appendChild(detail);
+      el.appendChild(row);
+    });
+  }
+
+  // ---------- STATS VIEW ----------
+  function renderStats(){
+    var streakEl = document.getElementById("streakStats");
+    streakEl.innerHTML = "";
+    CHECK_ITEMS.forEach(function(item){
+      var cur = currentStreak(item.key, TODAY);
+      var best = bestStreak(item.key);
+      var card = document.createElement("div");
+      card.className = "stat-card";
+      card.innerHTML =
+        '<div class="title">' + item.emoji + ' ' + item.label + '</div>' +
+        '<div class="stat-nums">' +
+          '<div class="stat-block"><div class="n">' + cur + '</div><div class="l">Current</div></div>' +
+          '<div class="stat-block"><div class="n">' + best + '</div><div class="l">Best</div></div>' +
+        '</div>';
+      streakEl.appendChild(card);
+    });
+
+    var fillEl = document.getElementById("fillStats");
+    fillEl.innerHTML = "";
+    var keys = [];
+    for(var i=0;i<7;i++) keys.push(addDays(TODAY, -i));
+
+    FILL_ITEMS.forEach(function(item){
+      var sum = 0, count = 0;
+      keys.forEach(function(k){
+        var v = data[k] && data[k].fills && data[k].fills[item.key];
+        if(v !== undefined && v !== null && !isNaN(v)){
+          sum += v; count++;
+        }
+      });
+      var avg = count > 0 ? (sum / count).toFixed(1) : "—";
+      var card = document.createElement("div");
+      card.className = "stat-card";
+      card.innerHTML =
+        '<div class="title">' + item.emoji + ' ' + item.label + '</div>' +
+        '<div class="stat-nums">' +
+          '<div class="stat-block"><div class="n">' + avg + '</div><div class="l">Avg / day (' + item.unit + ')</div></div>' +
+          '<div class="stat-block"><div class="n">' + count + '</div><div class="l">Days logged</div></div>' +
+        '</div>';
+      fillEl.appendChild(card);
+    });
+  }
+
+  // ---------- NAV ----------
+  var tabButtons = document.querySelectorAll(".tab-btn");
+  tabButtons.forEach(function(btn){
+    btn.addEventListener("click", function(){
+      tabButtons.forEach(function(b){ b.classList.remove("active"); });
+      btn.classList.add("active");
+      document.querySelectorAll(".view").forEach(function(v){ v.classList.remove("active"); });
+      document.getElementById("view-" + btn.dataset.view).classList.add("active");
+      if(btn.dataset.view === "history") renderHistory();
+      if(btn.dataset.view === "stats") renderStats();
+    });
+  });
+
+  document.getElementById("clearDataBtn").addEventListener("click", function(){
+    if(confirm("Delete all tracker data? This can't be undone.")){
+      localStorage.removeItem(STORAGE_KEY);
+      data = {};
+      renderToday();
+      renderHistory();
+      renderStats();
+    }
+  });
+
+  // ---------- INIT ----------
+  document.getElementById("headerDate").textContent = prettyDate(TODAY, true);
+  renderToday();
+})();
+</script>
+
+</body>
+</html>
