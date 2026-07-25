@@ -9,6 +9,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#0f1115">
 <title>Daily Tracker</title>
+<script src="https://accounts.google.com/gsi/client" async defer></script>
 <style>
   :root, [data-theme="dark"]{
     --bg:#0f1115;
@@ -373,6 +374,36 @@
   }
   .theme-btn.active{ background:var(--accent2); color:var(--on-accent); border-color:var(--accent2); }
 
+  .gcal-box{ padding:14px; }
+  .gcal-status{
+    font-size:13px; margin-bottom:12px; padding:10px 12px;
+    background:var(--card2); border:1px solid var(--border);
+    border-radius:10px; color:var(--sub); line-height:1.5;
+  }
+  .gcal-status.ok{ color:var(--accent); }
+  .gcal-status.err{ color:var(--danger); }
+  .gcal-box input{
+    width:100%; background:var(--card2); border:1px solid var(--border);
+    color:var(--text); font-size:13px; padding:10px 12px;
+    border-radius:10px; margin-bottom:10px;
+  }
+  .gcal-btn{
+    width:100%; background:var(--accent2); border:none; color:var(--on-accent);
+    font-size:14px; font-weight:700; padding:12px; border-radius:10px;
+    cursor:pointer; font-family:inherit; margin-bottom:8px;
+  }
+  .gcal-btn.secondary{
+    background:var(--card2); color:var(--sub); border:1px solid var(--border);
+  }
+  .gcal-btn.danger{
+    background:var(--card2); color:var(--danger); border:1px solid var(--border);
+  }
+  .gcal-help{ font-size:12px; color:var(--sub); line-height:1.6; margin-top:4px; }
+  .agenda-item .gcal-tag{
+    font-size:10px; color:var(--accent2); font-weight:700;
+    letter-spacing:.04em; margin-left:6px;
+  }
+
   .item-row{
     display:flex; align-items:center; gap:14px;
     padding:14px 16px;
@@ -472,6 +503,16 @@
         <button type="button" class="theme-btn" data-theme-name="light">☀️ Light</button>
         <button type="button" class="theme-btn" data-theme-name="desk">📔 Desk</button>
       </div>
+    </div>
+
+    <div class="section-title">Google Calendar</div>
+    <div class="card gcal-box">
+      <div class="gcal-status" id="gcalStatus">Not connected</div>
+      <input type="text" id="gcalClientId" placeholder="Google OAuth Client ID" autocapitalize="off" autocorrect="off" spellcheck="false">
+      <button type="button" class="gcal-btn" id="gcalConnectBtn">Connect Google Calendar</button>
+      <button type="button" class="gcal-btn" id="gcalSyncBtn" style="display:none;">Sync Now</button>
+      <button type="button" class="gcal-btn danger" id="gcalDisconnectBtn" style="display:none;">Disconnect</button>
+      <div class="gcal-help">Pulls today's events into your agenda, and pushes agenda items you add back to your calendar.</div>
     </div>
 
     <div class="section-title">Your Items</div>
@@ -815,7 +856,8 @@
       row.innerHTML =
         '<div class="check"><svg viewBox="0 0 24 24" fill="none" stroke="#0f1115" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg></div>' +
         '<div class="content">' +
-          (item.time ? '<div class="time">' + escapeHtml(item.time) + '</div>' : '') +
+          (item.time ? '<div class="time">' + escapeHtml(item.time) +
+            (item.gcalId ? '<span class="gcal-tag">📅 GCAL</span>' : '') + '</div>' : '') +
           '<div class="text">' + escapeHtml(item.text) + '</div>' +
         '</div>' +
         '<div class="del">✕</div>';
@@ -1003,6 +1045,261 @@
     });
   }
 
+  // ---------- GOOGLE CALENDAR ----------
+  var GCAL_ID_KEY = "dailyTrackerGcalClientId_v1";
+  var GCAL_TOKEN_KEY = "dailyTrackerGcalToken_v1";
+  var GCAL_SCOPE = "https://www.googleapis.com/auth/calendar.events";
+  var gcalToken = null;
+  var gcalTokenClient = null;
+
+  function gcalClientId(){
+    try{ return localStorage.getItem(GCAL_ID_KEY) || ""; }catch(e){ return ""; }
+  }
+  function saveGcalClientId(v){
+    try{ localStorage.setItem(GCAL_ID_KEY, v); }catch(e){}
+  }
+  function loadGcalToken(){
+    try{
+      var raw = localStorage.getItem(GCAL_TOKEN_KEY);
+      if(!raw) return null;
+      var t = JSON.parse(raw);
+      if(!t.token || !t.expires || Date.now() > t.expires) return null;
+      return t.token;
+    }catch(e){ return null; }
+  }
+  function saveGcalToken(token, expiresInSec){
+    try{
+      if(!token){ localStorage.removeItem(GCAL_TOKEN_KEY); return; }
+      localStorage.setItem(GCAL_TOKEN_KEY, JSON.stringify({
+        token: token,
+        expires: Date.now() + (expiresInSec ? (expiresInSec - 60) * 1000 : 3000 * 1000)
+      }));
+    }catch(e){}
+  }
+
+  function gcalSetStatus(msg, cls){
+    var el = document.getElementById("gcalStatus");
+    el.textContent = msg;
+    el.className = "gcal-status" + (cls ? " " + cls : "");
+  }
+
+  function gcalUpdateButtons(){
+    var connected = !!gcalToken;
+    document.getElementById("gcalConnectBtn").style.display = connected ? "none" : "block";
+    document.getElementById("gcalSyncBtn").style.display = connected ? "block" : "none";
+    document.getElementById("gcalDisconnectBtn").style.display = connected ? "block" : "none";
+  }
+
+  function gcalConnect(){
+    var cid = document.getElementById("gcalClientId").value.trim();
+    if(!cid){
+      gcalSetStatus("Paste your Google OAuth Client ID first.", "err");
+      return;
+    }
+    saveGcalClientId(cid);
+    if(!window.google || !google.accounts || !google.accounts.oauth2){
+      gcalSetStatus("Google library didn't load. Check your connection and reload.", "err");
+      return;
+    }
+    try{
+      gcalTokenClient = google.accounts.oauth2.initTokenClient({
+        client_id: cid,
+        scope: GCAL_SCOPE,
+        callback: function(resp){
+          if(resp.error){
+            gcalSetStatus("Sign-in failed: " + resp.error, "err");
+            return;
+          }
+          gcalToken = resp.access_token;
+          saveGcalToken(gcalToken, resp.expires_in);
+          gcalUpdateButtons();
+          gcalSetStatus("Connected. Syncing…", "ok");
+          gcalSync();
+        }
+      });
+      gcalSetStatus("Opening Google sign-in…");
+      gcalTokenClient.requestAccessToken();
+    }catch(e){
+      gcalSetStatus("Couldn't start sign-in: " + e.message, "err");
+    }
+  }
+
+  function gcalDisconnect(){
+    gcalToken = null;
+    saveGcalToken(null);
+    gcalUpdateButtons();
+    gcalSetStatus("Disconnected.");
+  }
+
+  function gcalRequest(url, options, cb){
+    options = options || {};
+    options.headers = options.headers || {};
+    options.headers["Authorization"] = "Bearer " + gcalToken;
+    options.headers["Content-Type"] = "application/json";
+    fetch(url, options).then(function(r){
+      if(r.status === 401){
+        gcalToken = null;
+        saveGcalToken(null);
+        gcalUpdateButtons();
+        cb(new Error("Session expired — connect again."));
+        return null;
+      }
+      return r.json().then(function(j){
+        if(!r.ok){
+          cb(new Error((j.error && j.error.message) || "Request failed"));
+        } else {
+          cb(null, j);
+        }
+      });
+    }).catch(function(e){ cb(e); });
+  }
+
+  function rfc3339(d){
+    var off = -d.getTimezoneOffset();
+    var sign = off >= 0 ? "+" : "-";
+    var ao = Math.abs(off);
+    return d.getFullYear() + "-" + pad(d.getMonth()+1) + "-" + pad(d.getDate()) +
+      "T" + pad(d.getHours()) + ":" + pad(d.getMinutes()) + ":00" +
+      sign + pad(Math.floor(ao/60)) + ":" + pad(ao%60);
+  }
+
+  // parse free-text times like "9am", "9:30 am", "14:00", "7pm"
+  function parseTimeText(txt){
+    if(!txt) return null;
+    var m = String(txt).trim().toLowerCase().match(/^(\d{1,2})(?::(\d{2}))?\s*(am|pm)?$/);
+    if(!m) return null;
+    var h = parseInt(m[1], 10);
+    var min = m[2] ? parseInt(m[2], 10) : 0;
+    var mer = m[3];
+    if(h > 23 || min > 59) return null;
+    if(mer === "pm" && h < 12) h += 12;
+    if(mer === "am" && h === 12) h = 0;
+    if(!mer && h > 23) return null;
+    return { h: h, m: min };
+  }
+
+  function formatEventTime(dateTimeStr){
+    var d = new Date(dateTimeStr);
+    var h = d.getHours();
+    var min = d.getMinutes();
+    var mer = h >= 12 ? "PM" : "AM";
+    var h12 = h % 12; if(h12 === 0) h12 = 12;
+    return h12 + (min ? ":" + pad(min) : "") + mer.toLowerCase();
+  }
+
+  function gcalSync(){
+    if(!gcalToken){ gcalSetStatus("Not connected.", "err"); return; }
+    gcalSetStatus("Syncing…");
+
+    var start = keyToDate(TODAY);
+    var end = keyToDate(TODAY); end.setDate(end.getDate() + 1);
+    var url = "https://www.googleapis.com/calendar/v3/calendars/primary/events" +
+      "?timeMin=" + encodeURIComponent(rfc3339(start)) +
+      "&timeMax=" + encodeURIComponent(rfc3339(end)) +
+      "&singleEvents=true&orderBy=startTime&maxResults=50";
+
+    gcalRequest(url, { method:"GET" }, function(err, res){
+      if(err){ gcalSetStatus("Sync failed: " + err.message, "err"); return; }
+
+      var day = getDay(data, TODAY);
+      var pulled = 0;
+
+      (res.items || []).forEach(function(ev){
+        if(ev.status === "cancelled") return;
+        var existing = null;
+        for(var i=0;i<day.agenda.length;i++){
+          if(day.agenda[i].gcalId === ev.id){ existing = day.agenda[i]; break; }
+        }
+        var timeLabel = ev.start && ev.start.dateTime ? formatEventTime(ev.start.dateTime) : "all day";
+        var title = ev.summary || "(untitled event)";
+        if(existing){
+          existing.text = title;
+          existing.time = timeLabel;
+        } else {
+          day.agenda.push({
+            id: "a" + Date.now() + Math.random().toString(36).slice(2,7),
+            time: timeLabel,
+            text: title,
+            done: false,
+            gcalId: ev.id
+          });
+          pulled++;
+        }
+      });
+      saveData(data);
+
+      // push local agenda items that aren't on the calendar yet
+      var toPush = day.agenda.filter(function(a){ return !a.gcalId; });
+      if(toPush.length === 0){
+        finishSync(pulled, 0);
+        return;
+      }
+
+      var pushed = 0, done = 0, pushErr = null;
+      toPush.forEach(function(item){
+        var t = parseTimeText(item.time);
+        var body;
+        if(t){
+          var s = keyToDate(TODAY); s.setHours(t.h, t.m, 0, 0);
+          var e2 = new Date(s.getTime() + 3600000);
+          body = { summary:item.text, start:{ dateTime: rfc3339(s) }, end:{ dateTime: rfc3339(e2) } };
+        } else {
+          var nextDay = keyToDate(TODAY); nextDay.setDate(nextDay.getDate()+1);
+          body = {
+            summary:item.text,
+            start:{ date: TODAY },
+            end:{ date: nextDay.getFullYear() + "-" + pad(nextDay.getMonth()+1) + "-" + pad(nextDay.getDate()) }
+          };
+        }
+        gcalRequest(
+          "https://www.googleapis.com/calendar/v3/calendars/primary/events",
+          { method:"POST", body: JSON.stringify(body) },
+          function(err2, created){
+            done++;
+            if(err2){ pushErr = err2; }
+            else if(created && created.id){ item.gcalId = created.id; pushed++; }
+            if(done === toPush.length){
+              saveData(data);
+              if(pushErr) gcalSetStatus("Partly synced — " + pushErr.message, "err");
+              else finishSync(pulled, pushed);
+              renderAgenda();
+              renderNotebook();
+            }
+          }
+        );
+      });
+
+      renderAgenda();
+      renderNotebook();
+    });
+  }
+
+  function finishSync(pulled, pushed){
+    var now = new Date();
+    var h = now.getHours(), min = now.getMinutes();
+    var mer = h >= 12 ? "PM" : "AM";
+    var h12 = h % 12; if(h12 === 0) h12 = 12;
+    gcalSetStatus("Synced at " + h12 + ":" + pad(min) + " " + mer +
+      " — " + pulled + " pulled in, " + pushed + " pushed out.", "ok");
+  }
+
+  document.getElementById("gcalConnectBtn").addEventListener("click", gcalConnect);
+  document.getElementById("gcalSyncBtn").addEventListener("click", gcalSync);
+  document.getElementById("gcalDisconnectBtn").addEventListener("click", gcalDisconnect);
+
+  function gcalInit(){
+    document.getElementById("gcalClientId").value = gcalClientId();
+    gcalToken = loadGcalToken();
+    gcalUpdateButtons();
+    if(gcalToken){
+      gcalSetStatus("Connected.", "ok");
+    } else if(gcalClientId()){
+      gcalSetStatus("Client ID saved — tap Connect to sign in.");
+    } else {
+      gcalSetStatus("Not connected. Paste your Google OAuth Client ID below.");
+    }
+  }
+
   // ---------- THEME ----------
   function loadTheme(){
     try{
@@ -1143,6 +1440,7 @@
 
   // ---------- INIT ----------
   applyTheme(loadTheme());
+  gcalInit();
   document.getElementById("headerDate").textContent = prettyDate(TODAY, true);
   renderEverydayList();
   renderAgenda();
